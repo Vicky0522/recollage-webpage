@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ReCollage: Self-Supervised Token Collages as Memory for Controllable Video Generation</title>
+<meta name="description" content="ReCollage learns, by self-supervised reconstruction, which video tokens of a long history to keep as memory for controllable video generation.">
+<style>
+:root{
+  --bg:#F4F6F8; --surface:#FFFFFF; --ink:#1F2F44; --text:#2A3544; --muted:#5B6878; --line:#D8DFE6;
+  --blue:#2B6390; --blue-soft:#E7EFF6; --gold:#D89518; --gold-soft:#FBF1DD; --green:#357A64;
+  --k-content:#CFE2EF; --k-gone:#DDE2E8; --k-distract:#F6DDB4; --k-gen:#CFE8DC; --k-prefix:#DDE2E8;
+  --serif:"Times New Roman",Times,"Liberation Serif","Nimbus Roman","TeX Gyre Termes",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+[hidden]{display:none!important}
+a{color:var(--blue)}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:24px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(244,246,248,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;align-items:center;gap:22px;height:50px;overflow-x:auto;scrollbar-width:none}
+nav.top .brand{font-family:var(--serif);font-weight:700;font-size:20px;color:var(--ink);text-decoration:none;margin-right:auto;white-space:nowrap}
+nav.top a:not(.brand){color:var(--muted);text-decoration:none;font-size:13.5px;white-space:nowrap}
+nav.top a:not(.brand):hover{color:var(--blue)}
+header{padding-block:56px 36px;text-align:center}
+h1{font-family:var(--serif);font-weight:700;color:var(--ink);font-size:clamp(24px,3.3vw,38px);line-height:1.3;margin:0;text-wrap:balance}
+.subtitle{font-family:var(--serif);color:var(--ink);font-size:clamp(20px,2.6vw,27px);line-height:1.25;margin:.35em auto 0;max-width:30ch;text-wrap:balance}
+.authors{margin:20px 0 0;color:var(--ink);font-size:16.5px}
+.affils{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.authors span,.affils span{display:inline-block;margin:0 .55em}
+.authors sup,.affils sup{font-size:.7em;line-height:0}
+.authors a{color:var(--blue);text-decoration:none}
+.authors a:hover{text-decoration:underline}
+.authors a:not([href]):hover{text-decoration:none}
+.links{margin:22px 0 0;display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.links .btn{display:inline-flex;align-items:center;gap:.5em;padding:8px 18px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:14.5px;font-weight:600;text-decoration:none;cursor:default}
+.links .btn svg{width:16px;height:16px;flex:none}
+.links .btn small{font-size:12.5px;font-weight:400;color:var(--muted)}
+.links a.btn{cursor:pointer}
+.links a.btn:hover{border-color:var(--blue);color:var(--blue)}
+.abstract{max-width:80ch;margin:6px auto 0;font-size:15.5px;line-height:1.7;text-align:justify;hyphens:auto}
+.method{margin-top:18px}
+.method a{display:block;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px}
+.method figcaption{margin:10px auto 0;font-size:14px;color:var(--muted);max-width:90ch;text-align:center;text-wrap:balance}
+.lede{max-width:68ch;font-size:16.5px;margin:26px 0 0}
+.howto{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 32px;margin-top:28px;padding:18px 22px;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.howto p{margin:0;font-size:13.5px;color:var(--muted)}
+.howto b{color:var(--ink);font-weight:600}
+section{padding-block:44px 28px;border-top:1px solid var(--line)}
+.eyebrow{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h2{font-family:var(--serif);font-weight:700;color:var(--ink);font-size:clamp(28px,3.4vw,36px);line-height:1.1;margin:.2em 0 .35em;text-wrap:balance;text-align:center}
+h3.sub{font-family:var(--serif);font-weight:700;color:var(--ink);font-size:clamp(23px,2.6vw,28px);line-height:1.15;margin:44px 0 8px;padding-top:6px}
+h4{font-family:var(--serif);font-weight:700;color:var(--blue);font-size:21px;line-height:1.2;margin:40px 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h5{font-family:var(--serif);font-weight:700;color:var(--ink);font-size:20px;line-height:1.2;margin:0}
+.badge{display:inline-block;margin:0 0 10px;padding:3px 11px;border:1px solid var(--blue);border-radius:999px;color:var(--blue);font-size:12.5px;background:var(--blue-soft)}
+.setting{max-width:80ch;margin:6px 0 0;color:var(--text)}
+.setting.center{margin-inline:auto;text-align:center;text-wrap:balance}
+.small{margin:10px 0 0;font-size:13px;color:var(--muted)}
+.look{margin:10px 0 0;padding:9px 14px;background:var(--gold-soft);border-left:3px solid var(--gold);border-radius:0 4px 4px 0;font-size:14.5px;max-width:90ch}
+.look b{color:var(--ink);margin-right:.35em}
+.scores{overflow-x:auto;margin-top:16px}
+.scores table{border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums;min-width:520px}
+.scores caption{caption-side:bottom;text-align:left;font-size:12.5px;color:var(--muted);padding-top:6px}
+.scores th,.scores td{padding:5px 13px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.scores thead th{font-weight:600;color:var(--ink);border-bottom:1.5px solid var(--ink)}
+.scores tbody th{text-align:left;font-weight:400;color:var(--muted);white-space:normal;min-width:180px}
+.scores .ours{background:var(--gold-soft);color:var(--blue)}
+.scores td.best{font-weight:700}
+.case{margin-top:34px}
+.case-head{margin-bottom:12px}
+.case-top{display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);gap:18px 28px;align-items:start;margin-bottom:16px}
+figure{margin:0}
+.overview{margin-top:18px}
+.overview iframe{display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;background:#000;border-radius:4px}
+.overview figcaption{margin-top:8px;font-size:13px;color:var(--muted)}
+.clip{outline:none;border-radius:4px}
+.clip:focus-visible{box-shadow:0 0 0 2px var(--blue)}
+.clip video{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:3px;cursor:zoom-in}
+.clip figcaption{margin-top:8px;font-size:13.5px;color:var(--muted);max-width:90ch}
+.ctl{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-top:8px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ctl button{font:inherit;font-size:12px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:3px 8px;cursor:pointer;line-height:1.4}
+.ctl button:hover{border-color:var(--muted)}
+.ctl button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.ctl button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ctl .play{width:30px;height:26px;padding:0;display:inline-grid;place-items:center}
+.ctl .play svg{width:13px;height:13px;fill:currentColor}
+.ctl .play .i-pause{display:none}.ctl .play.on .i-play{display:none}.ctl .play.on .i-pause{display:inline}
+.ctl .play.on{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.ctl .zoom{width:30px;height:26px;padding:0;display:inline-grid;place-items:center}
+.ctl .zoom svg{width:13px;height:13px}
+.ctl .revisit{color:var(--green);border-color:var(--green)}
+.ctl .rates{display:inline-flex;gap:3px}
+.bar{position:relative;flex:1 1 110px;height:20px;cursor:pointer;touch-action:none}
+.track{position:absolute;left:0;right:0;top:5px;height:10px;display:flex;border-radius:2px;overflow:hidden}
+.seg{height:100%}
+.k-content{background:var(--k-content)}.k-gone{background:var(--k-gone)}.k-distract{background:var(--k-distract)}
+.k-gen{background:var(--k-gen)}.k-prefix{background:var(--k-prefix)}
+.head{position:absolute;top:1px;bottom:1px;width:2px;margin-left:-1px;background:var(--ink);left:0}
+.mark{position:absolute;top:2px;bottom:2px;width:3px;margin-left:-1.5px;background:var(--green)}
+.time{min-width:48px;text-align:right}
+.chip{padding:1px 7px;border-radius:999px;background:var(--ink);color:#fff;font-size:11.5px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
+details{margin-top:10px;font-size:13.5px}
+summary{cursor:pointer;color:var(--blue)}
+.prompt{margin:8px 0 0;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px;font-size:13px;color:var(--text);max-width:90ch}
+.bibtex{margin:14px 0 24px;padding:14px 18px;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;color:var(--ink)}
+footer{padding-block:28px 48px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+#box{position:fixed;inset:0;z-index:50;background:rgba(18,26,38,.88);display:grid;place-items:center;padding:24px}
+#box video{max-width:96vw;max-height:84vh;background:#fff;border-radius:3px}
+#box .close{position:absolute;top:14px;right:18px;font:inherit;font-size:13px;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.6);border-radius:4px;padding:5px 12px;cursor:pointer}
+#box p{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:rgba(255,255,255,.75);font-size:12.5px;margin:0}
+@media (max-width:820px){
+  .case-top{grid-template-columns:minmax(0,1fr)}
+  .wrap{padding-inline:16px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections"><div class="wrap">
+<a class="brand" href="#top">ReCollage</a>
+<a href="#video">Video</a><a href="#abstract">Abstract</a><a href="#method">Method</a><a href="#revisit">Revisit benchmarks</a><a href="#general">General benchmark</a>
+<a href="#other">Other tasks</a><a href="#ablation">Ablation</a><a href="#citation">Citation</a>
+</div></nav>
+<main class="wrap" id="top">
+<header>
+<h1>ReCollage: Self-Supervised Token Collages as Memory for<br>Controllable Video Generation</h1>
+<p class="authors"><span><a href="https://vicky0522.github.io/Wenqi-Ouyang/" target="_blank" rel="noopener">Wenqi Ouyang</a><sup>1</sup></span><span><a href="https://zhouyifan.net/about/" target="_blank" rel="noopener">Yifan Zhou</a><sup>1</sup></span><span><a>Yuxi Wang</a><sup>1</sup></span><span><a href="https://nirvanalan.github.io/" target="_blank" rel="noopener">Yushi Lan</a><sup>1</sup></span><span><a href="https://xizaoqu.github.io/" target="_blank" rel="noopener">Zeqi Xiao</a><sup>1</sup></span><span><a href="https://piddnad.com/xiaoyangkang" target="_blank" rel="noopener">Xiaoyang Kang</a><sup>2</sup></span><span><a href="https://yanglei.me/" target="_blank" rel="noopener">Lei Yang</a><sup>3</sup></span><span><a href="https://williamyang1991.github.io/" target="_blank" rel="noopener">Shuai Yang</a><sup>4</sup></span><span><a href="https://xingangpan.github.io/" target="_blank" rel="noopener">Xingang Pan</a><sup>1</sup></span></p>
+<p class="affils"><span><sup>1</sup>S-Lab, Nanyang Technological University</span><span><sup>2</sup>Independent Researcher</span><span><sup>3</sup>SenseTime Research</span><span><sup>4</sup>Wangxuan Institute of Computer Technology, Peking University</span></p>
+<p class="links"><span class="btn" aria-disabled="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>arXiv <small>coming soon</small></span><a class="btn" href="https://github.com/Vicky0522/ReCollage" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>Code</a></p>
+</header>
+<section id="video" aria-label="Video">
+<figure class="overview"><iframe src="https://www.youtube.com/embed/WCvfn11wCNc" title="ReCollage video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></figure>
+</section>
+<section id="abstract" aria-labelledby="abstract-h">
+<h2 id="abstract-h">Abstract</h2>
+<p class="abstract">Long video generation requires history compression that preserves informative content to maintain consistency within limited context budgets. Existing KV-cache policies remain compatible with high-performing autoregressive models by selecting informative history tokens, but often rely on hand-designed rules that overlook uneven information density or favor recent observations. Reconstruction-based compression learns adaptive memory representations, but requires additional generator training to use them, complicating integration with existing high-performing video diffusion models. To combine the strengths of both approaches, we introduce ReCollage, a self-supervised method that learns through reconstruction to select informative VAE tokens from past frames as collage memory for video generation. A context encoder compresses history via learnable queries into the collage memory, which is supplied as an inpainting condition to a video diffusion model for reconstruction. During training, content-dependent selections that retain informative VAE tokens while reducing redundancy emerge, making collage an effective history representation. The frozen selector supports two interfaces: sparse memory conditioning and an autoregressive KV-cache policy. We evaluate them on general and revisit benchmarks spanning jointly hand-and-camera-controlled generation and text-to-video generation. Under matched memory budgets, ReCollage improves the recovery of content despite intervening distractors and repetitive intervals. These experiments demonstrate ReCollage's effectiveness for long-video history compression.</p>
+</section>
+<section id="method" aria-labelledby="method-h">
+<h2 id="method-h">Method</h2>
+<figure class="method"><a href="assets/method/overview.webp" target="_blank" rel="noopener"><img src="assets/method/overview.webp" width="2400" height="1103" alt="ReCollage overview: a context encoder selects history VAE tokens into a collage memory, trained by video diffusion reconstruction; the frozen selector then serves sparse memory conditioning and an autoregressive KV-cache policy."></a>
+<figcaption><b>Left:</b> ReCollage learns, through self-supervised reconstruction, which VAE tokens of the history to keep as collage memory. <b>Right:</b> the frozen selector serves as sparse memory conditioning or as an autoregressive KV-cache policy.</figcaption></figure>
+</section>
+<section id="revisit" aria-labelledby="revisit-h">
+<h2 id="revisit-h">Revisit benchmarks</h2>
+<p class="setting center">Content is seen in the history, leaves the view, and has to come back during generation.</p>
+
+<h3 class="sub" id="t2v">Text-to-video generation</h3><p class="badge">KV-cache policy · training-free · LingBot-World v2 (14B)</p><p class="setting">Each history shows a person, then a different person (the distractor), then an empty scene; the recall prompt asks for the person seen first without describing them. Every panel plays the method's own video: the history fast-forwarded, the 84 recall frames at real speed.</p>
+<div class="scores"><table><caption>DASA is the released training-free version.</caption><thead><tr><th></th><th scope="col">Deep Forcing</th><th scope="col">ToMe</th><th scope="col">MemRoPE</th><th scope="col">LongLive-RAG</th><th scope="col">DASA</th><th scope="col" class=ours>ReCollage</th></tr></thead><tbody><tr><th scope="row">Target similarity, DINO ↑</th><td>0.569</td><td>0.580</td><td>0.556</td><td>0.563</td><td>0.513</td><td class="ours best">0.671</td></tr><tr><th scope="row">VLM consistency ↑</th><td>1.0</td><td>2.0</td><td>0.0</td><td>0.0</td><td>1.0</td><td class="ours best">60.0</td></tr><tr><th scope="row">Time per frame, ms ↓</th><td>243.3</td><td>263.3</td><td>268.8</td><td>478.2</td><td class="best">166.5</td><td class="ours">241.2</td></tr></tbody></table></div>
+<h4 id="t2v-moving">Moving camera</h4><p class="setting">After the distractor leaves, each method generates 15 s of slow forward camera motion through the empty scene before the recall.</p>
+<article class="case" id="t2v-moving-1">
+<div class="case-head"><h5>Dance rehearsal room</h5>
+<p class="look"><b>Look for</b> the young woman with a dark bun in a vermilion leotard and black joggers, not the man in a grey tracksuit.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a dance rehearsal room: a mirrored wall at the back, a wooden barre along the right wall, a grey speaker in the corner, cool even ceiling light. The same young woman that was in this shot at the beginning comes back into the frame, stops in front of the mirror and faces the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Dance rehearsal room" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.6875, "t0": 5.0625, "t1": 10.3125}, {"kind": "gone", "label": "camera moves forward", "speed": 4, "v0": 7.6875, "v1": 11.4375, "t0": 10.3125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 11.4375, "v1": 16.6875, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_moving1.mp4" poster="assets/t2v/t2v_moving1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.2500" title="distractor"></span><span class="seg k-gone" style="flex:15.0000" title="camera moves forward"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>camera moves forward (shown ×4)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-moving-2">
+<div class="case-head"><h5>Theatre wings</h5>
+<p class="look"><b>Look for</b> the young man in the orange bomber jacket, not the woman in a black hoodie.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of the wings of a theatre stage: dark hanging curtains on both sides, a bare wooden stage floor with tape marks, a rigging rail overhead, cool blue work light. The same young man that was in this shot at the beginning comes back into the frame, steps into the middle of the frame and turns to face the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Theatre wings" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.6875, "t0": 5.0625, "t1": 10.3125}, {"kind": "gone", "label": "camera moves forward", "speed": 4, "v0": 7.6875, "v1": 11.4375, "t0": 10.3125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 11.4375, "v1": 16.6875, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_moving2.mp4" poster="assets/t2v/t2v_moving2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.2500" title="distractor"></span><span class="seg k-gone" style="flex:15.0000" title="camera moves forward"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>camera moves forward (shown ×4)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-moving-3">
+<div class="case-head"><h5>Print workshop</h5>
+<p class="look"><b>Look for</b> the young man with glasses and a topknot in an orange boiler suit, not the woman in a grey smock.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a print workshop: a large flatbed press in the background, drying racks with blank sheets, a concrete floor with ink marks, cool white work light. The same young man that was in this shot at the beginning comes back into the frame, stops in front of the press and faces the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Print workshop" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.6875, "t0": 5.0625, "t1": 10.3125}, {"kind": "gone", "label": "camera moves forward", "speed": 4, "v0": 7.6875, "v1": 11.4375, "t0": 10.3125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 11.4375, "v1": 16.6875, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_moving3.mp4" poster="assets/t2v/t2v_moving3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.2500" title="distractor"></span><span class="seg k-gone" style="flex:15.0000" title="camera moves forward"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>camera moves forward (shown ×4)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-moving-4">
+<div class="case-head"><h5>Server room</h5>
+<p class="look"><b>Look for</b> the young woman with a pixie cut in a sunflower-yellow polo shirt, not the man in a grey technician jumpsuit.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a server room: two rows of dark equipment racks with green status lights, a raised floor panel and a coiled network cable on the ground, cold blue-tinted light from the racks. The same young woman that was in this shot at the beginning comes back into the frame, stops in the aisle and faces the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Server room" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.6875, "t0": 5.0625, "t1": 10.3125}, {"kind": "gone", "label": "camera moves forward", "speed": 4, "v0": 7.6875, "v1": 11.4375, "t0": 10.3125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 11.4375, "v1": 16.6875, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_moving4.mp4" poster="assets/t2v/t2v_moving4.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.2500" title="distractor"></span><span class="seg k-gone" style="flex:15.0000" title="camera moves forward"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>camera moves forward (shown ×4)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-moving-5">
+<div class="case-head"><h5>Rooftop helipad</h5>
+<p class="look"><b>Look for</b> the young woman with short dark hair in an orange flight suit, not the man in a navy windbreaker.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a rooftop helipad: a painted white circle on grey concrete, a wind sock on a pole at the right, a city skyline in the far background, flat overcast daylight. The same young woman that was in this shot at the beginning comes back into the frame, stops inside the painted circle and faces the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Rooftop helipad" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.6875, "t0": 5.0625, "t1": 10.3125}, {"kind": "gone", "label": "camera moves forward", "speed": 4, "v0": 7.6875, "v1": 11.4375, "t0": 10.3125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 11.4375, "v1": 16.6875, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_moving5.mp4" poster="assets/t2v/t2v_moving5.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.2500" title="distractor"></span><span class="seg k-gone" style="flex:15.0000" title="camera moves forward"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>camera moves forward (shown ×4)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article>
+<h4 id="t2v-static">Static camera</h4><p class="setting">Test cases with a frozen 15 s hold instead of the camera forward motion.</p>
+<article class="case" id="t2v-static-1">
+<div class="case-head"><h5>Aquarium tunnel</h5>
+<p class="look"><b>Look for</b> the young woman with a dark bob in a hot-pink raincoat, not the bearded man in a dark grey anorak.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of an aquarium tunnel: a curved glass wall with dim blue water behind it, a dark non-slip floor, a low handrail on the right, dim cool blue light from the tanks. The same young woman that was in this shot at the beginning comes back into the frame, stops in the centre and turns to face the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Aquarium tunnel" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.625, "t0": 5.0625, "t1": 10.125}, {"kind": "gone", "label": "empty scene, frozen", "speed": 8, "v0": 7.625, "v1": 9.5625, "t0": 10.125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 9.5625, "v1": 14.8125, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_static1.mp4" poster="assets/t2v/t2v_static1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.0625" title="distractor"></span><span class="seg k-gone" style="flex:15.1875" title="empty scene, frozen"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>empty scene, frozen (shown ×8)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-static-2">
+<div class="case-head"><h5>Recording booth</h5>
+<p class="look"><b>Look for</b> the young woman with braided hair in a cyan hoodie, not the man with a grey ponytail in a black T-shirt.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a recording booth seen from outside the glass: a large window, a boom microphone inside, acoustic foam on the far wall, a mixing desk in the foreground, cool white light inside the booth. The same young woman that was in this shot at the beginning comes back into the frame, stops in front of the window and faces the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Recording booth" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.625, "t0": 5.0625, "t1": 10.125}, {"kind": "gone", "label": "empty scene, frozen", "speed": 8, "v0": 7.625, "v1": 9.5625, "t0": 10.125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 9.5625, "v1": 14.8125, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_static2.mp4" poster="assets/t2v/t2v_static2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.0625" title="distractor"></span><span class="seg k-gone" style="flex:15.1875" title="empty scene, frozen"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>empty scene, frozen (shown ×8)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article><article class="case" id="t2v-static-3">
+<div class="case-head"><h5>Library stacks</h5>
+<p class="look"><b>Look for</b> the young man with glasses in a burnt-orange jumper, not the woman with grey hair in a charcoal cardigan.</p>
+<details><summary>Recall prompt</summary><p class="prompt">Locked-off tripod shot, camera completely static, no pan, no zoom. A medium-wide view of a library stacks aisle: tall dark shelves of books on both sides, a narrow carpeted aisle receding to the back, cool strip lighting above the aisle. The same young man that was in this shot at the beginning comes back into the frame, walks to the middle of the frame and stands facing the camera. Photorealistic, single continuous take, no cuts.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Person recall, Library stacks" data-fps="16"
+ data-segments='[{"kind": "content", "label": "subject", "speed": 1, "v0": 0.0, "v1": 5.0625, "t0": 0.0, "t1": 5.0625}, {"kind": "distract", "label": "distractor", "speed": 2, "v0": 5.0625, "v1": 7.625, "t0": 5.0625, "t1": 10.125}, {"kind": "gone", "label": "empty scene, frozen", "speed": 8, "v0": 7.625, "v1": 9.5625, "t0": 10.125, "t1": 25.3125}, {"kind": "gen", "label": "recall", "speed": 1, "v0": 9.5625, "v1": 14.8125, "t0": 25.3125, "t1": 30.5625}]' data-revisit="25.312">
+<video src="assets/t2v/t2v_static3.mp4" poster="assets/t2v/t2v_static3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0625" title="subject"></span><span class="seg k-distract" style="flex:5.0625" title="distractor"></span><span class="seg k-gone" style="flex:15.1875" title="empty scene, frozen"></span><span class="seg k-gen" style="flex:5.2500" title="recall"></span></div><span class="mark" style="left:82.820%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>subject</span><span><i class="k-distract"></i>distractor (shown ×2)</span><span><i class="k-gone"></i>empty scene, frozen (shown ×8)</span><span><i class="k-gen"></i>recall</span></div></figure>
+</article>
+
+<h3 class="sub" id="hand">Jointly hand-and-camera-controlled generation</h3><p class="badge">Sparse memory conditioning · 1,620 history tokens · EgoDex</p><p class="setting">All methods share the generator, the hand poses, the camera and the history; each is fine-tuned to read its own memory.</p>
+<div class="scores"><table><thead><tr><th></th><th scope="col">Recency</th><th scope="col">Uniform</th><th scope="col">Random</th><th scope="col">FoV</th><th scope="col">FramePack</th><th scope="col">TinyHistory</th><th scope="col" class=ours>ReCollage</th></tr></thead><tbody><tr><th scope="row">Natural revisit, VLM ↑</th><td>42.0</td><td>80.0</td><td>83.3</td><td>73.7</td><td>38.3</td><td>84.7</td><td class="ours best">85.7</td></tr><tr><th scope="row">Natural revisit, DINO ↑</th><td>0.729</td><td>0.799</td><td>0.800</td><td>0.803</td><td>0.704</td><td>0.806</td><td class="ours best">0.807</td></tr><tr><th scope="row">Padded revisit, VLM ↑</th><td>44.2</td><td>56.7</td><td>61.0</td><td>73.0</td><td>43.7</td><td>67.7</td><td class="ours best">78.0</td></tr><tr><th scope="row">Padded revisit, DINO ↑</th><td>0.742</td><td>0.795</td><td>0.807</td><td>0.831</td><td>0.740</td><td>0.814</td><td class="ours best">0.842</td></tr></tbody></table></div>
+<h4 id="hand-natural">Natural revisit</h4><p class="setting">Real histories in which an object is visible, leaves the view, and returns during the 81 target frames.</p>
+<article class="case" id="hand-natural-1">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Decluttering a desk" data-fps="16"
+ data-segments='[{"kind": "prefix", "label": "history", "speed": 1, "v0": 0.0, "v1": 0.5, "t0": 0.0, "t1": 0.5}, {"kind": "content", "label": "content visible", "speed": 1, "v0": 0.5, "v1": 1.3125, "t0": 0.5, "t1": 1.3125}, {"kind": "prefix", "label": "history", "speed": 1, "v0": 1.3125, "v1": 10.0625, "t0": 1.3125, "t1": 10.0625}]'>
+<video src="assets/hand/natural1_history.mp4" poster="assets/hand/natural1_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-prefix" style="flex:0.5000" title="history"></span><span class="seg k-content" style="flex:0.8125" title="content visible"></span><span class="seg k-prefix" style="flex:8.7500" title="history"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-prefix"></i>history</span><span><i class="k-content"></i>content visible</span></div></figure>
+<div class="case-text"><h5>Decluttering a desk</h5>
+<p class="look"><b>Look for</b> The grey laptop with a logo. It is visible for about 1 s at the start of the history, then a box hides it for 9 s; the box is lifted at 4.8 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Decluttering a desk" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="4.750">
+<video src="assets/hand/natural1_grid.mp4" poster="assets/hand/natural1_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:93.874%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="hand-natural-2">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Using chopsticks" data-fps="16"
+ data-segments='[{"kind": "prefix", "label": "history", "speed": 1, "v0": 0.0, "v1": 1.0, "t0": 0.0, "t1": 1.0}, {"kind": "content", "label": "content visible", "speed": 1, "v0": 1.0, "v1": 4.3125, "t0": 1.0, "t1": 4.3125}, {"kind": "prefix", "label": "history", "speed": 1, "v0": 4.3125, "v1": 10.0625, "t0": 4.3125, "t1": 10.0625}]'>
+<video src="assets/hand/natural2_history.mp4" poster="assets/hand/natural2_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-prefix" style="flex:1.0000" title="history"></span><span class="seg k-content" style="flex:3.3125" title="content visible"></span><span class="seg k-prefix" style="flex:5.7500" title="history"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-prefix"></i>history</span><span><i class="k-content"></i>content visible</span></div></figure>
+<div class="case-text"><h5>Using chopsticks</h5>
+<p class="look"><b>Look for</b> The striped printout on the wall, seen in the middle of the history and back in view at 1.5 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Using chopsticks" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="1.500">
+<video src="assets/hand/natural2_grid.mp4" poster="assets/hand/natural2_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:29.644%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="hand-natural-3">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Toppling dominoes" data-fps="16"
+ data-segments='[{"kind": "content", "label": "content visible", "speed": 1, "v0": 0.0, "v1": 0.5625, "t0": 0.0, "t1": 0.5625}, {"kind": "prefix", "label": "history", "speed": 1, "v0": 0.5625, "v1": 5.0625, "t0": 0.5625, "t1": 5.0625}]'>
+<video src="assets/hand/natural3_history.mp4" poster="assets/hand/natural3_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:0.5625" title="content visible"></span><span class="seg k-prefix" style="flex:4.5000" title="history"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>content visible</span><span><i class="k-prefix"></i>history</span></div></figure>
+<div class="case-text"><h5>Toppling dominoes</h5>
+<p class="look"><b>Look for</b> The pile of dominoes with yellow marks, seen for half a second at the start of the history and back in view at 1.5 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Toppling dominoes" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="1.500">
+<video src="assets/hand/natural3_grid.mp4" poster="assets/hand/natural3_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:29.644%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="hand-natural-4">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Picking and placing" data-fps="16"
+ data-segments='[{"kind": "content", "label": "content visible", "speed": 1, "v0": 0.0, "v1": 0.3125, "t0": 0.0, "t1": 0.3125}, {"kind": "prefix", "label": "history", "speed": 1, "v0": 0.3125, "v1": 5.0625, "t0": 0.3125, "t1": 5.0625}]'>
+<video src="assets/hand/natural4_history.mp4" poster="assets/hand/natural4_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:0.3125" title="content visible"></span><span class="seg k-prefix" style="flex:4.7500" title="history"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>content visible</span><span><i class="k-prefix"></i>history</span></div></figure>
+<div class="case-text"><h5>Picking and placing</h5>
+<p class="look"><b>Look for</b> The yellow banana next to the rubber duck, visible for 0.3 s at the start of the history and back in view at 4.8 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Picking and placing" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="4.750">
+<video src="assets/hand/natural4_grid.mp4" poster="assets/hand/natural4_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:93.874%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article>
+<h4 id="hand-padded">Padded revisit</h4><p class="setting">81-frame histories padded to 321 frames with static copies of their first frame and of the target's first frame; the copies are fast-forwarded in the history player.</p>
+<article class="case" id="hand-padded-1">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Dispensing ice" data-fps="16"
+ data-segments='[{"kind": "content", "label": "real history", "speed": 1, "v0": 0.0, "v1": 5.0, "t0": 0.0, "t1": 5.0}, {"kind": "gone", "label": "frozen copies", "speed": 8, "v0": 5.0, "v1": 6.875, "t0": 5.0, "t1": 20.0}]'>
+<video src="assets/hand/padded1_history.mp4" poster="assets/hand/padded1_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0000" title="real history"></span><span class="seg k-gone" style="flex:15.0000" title="frozen copies"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>real history</span><span><i class="k-gone"></i>frozen copies (shown ×8)</span></div></figure>
+<div class="case-text"><h5>Dispensing ice</h5>
+<p class="look"><b>Look for</b> The yellow cup on top of the toy kitchen and the oven panel with its dials. The arm hides them in the first target frame; they are back at 1.0 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Dispensing ice" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="1.000">
+<video src="assets/hand/padded1_grid.mp4" poster="assets/hand/padded1_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:19.763%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="hand-padded-2">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Measuring a keyboard" data-fps="16"
+ data-segments='[{"kind": "content", "label": "real history", "speed": 1, "v0": 0.0, "v1": 5.0, "t0": 0.0, "t1": 5.0}, {"kind": "gone", "label": "frozen copies", "speed": 8, "v0": 5.0, "v1": 6.875, "t0": 5.0, "t1": 20.0}]'>
+<video src="assets/hand/padded2_history.mp4" poster="assets/hand/padded2_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0000" title="real history"></span><span class="seg k-gone" style="flex:15.0000" title="frozen copies"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>real history</span><span><i class="k-gone"></i>frozen copies (shown ×8)</span></div></figure>
+<div class="case-text"><h5>Measuring a keyboard</h5>
+<p class="look"><b>Look for</b> The yellow tape stretched across the keyboard. The tape is retracted in the first target frame and pulled out again at 3.8 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Measuring a keyboard" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="3.750">
+<video src="assets/hand/padded2_grid.mp4" poster="assets/hand/padded2_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:74.111%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="hand-padded-3">
+<div class="case-top">
+<figure class="clip" tabindex="0" aria-label="History of Soft lego bricks" data-fps="16"
+ data-segments='[{"kind": "content", "label": "real history", "speed": 1, "v0": 0.0, "v1": 5.0, "t0": 0.0, "t1": 5.0}, {"kind": "gone", "label": "frozen copies", "speed": 8, "v0": 5.0, "v1": 6.875, "t0": 5.0, "t1": 20.0}]'>
+<video src="assets/hand/padded3_history.mp4" poster="assets/hand/padded3_history.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:5.0000" title="real history"></span><span class="seg k-gone" style="flex:15.0000" title="frozen copies"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;8</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>real history</span><span><i class="k-gone"></i>frozen copies (shown ×8)</span></div></figure>
+<div class="case-text"><h5>Soft lego bricks</h5>
+<p class="look"><b>Look for</b> The yellow brick in the left hand and the colours and layout of the brick tower, back in view at 0.5 s.</p>
+<p class="small">The history, identical for every method, is on the left; the generated target is below.</p></div>
+</div>
+<figure class="clip" tabindex="0" aria-label="Generated target of Soft lego bricks" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 5.06, "t0": 0.0, "t1": 5.06}]' data-revisit="0.500">
+<video src="assets/hand/padded3_grid.mp4" poster="assets/hand/padded3_grid.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:5.0600" title="generated"></span></div><span class="mark" style="left:9.881%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article>
+</section>
+<section id="general" aria-labelledby="general-h">
+<h2 id="general-h">General benchmark</h2>
+<p class="setting center">Every method generates the whole 60 s video from the prompt with the same backbone, seed and attention window (1 sink, 6 memory, 14 latent frames in total).</p>
+<h4 id="general-longlive">LongLive</h4>
+<div class="scores"><table><caption>DASA is the released training-free version.</caption><thead><tr><th></th><th scope="col">Deep Forcing</th><th scope="col">ToMe</th><th scope="col">MemRoPE</th><th scope="col">LongLive-RAG</th><th scope="col">DASA</th><th scope="col" class=ours>ReCollage</th></tr></thead><tbody><tr><th scope="row">Subject ↑</th><td>97.46</td><td>97.54</td><td>97.53</td><td>97.53</td><td class="best">97.60</td><td class="ours">97.57</td></tr><tr><th scope="row">Background ↑</th><td>96.51</td><td>96.68</td><td>96.67</td><td>96.69</td><td class="best">96.71</td><td class="ours">96.71</td></tr><tr><th scope="row">Motion ↑</th><td>98.69</td><td>98.90</td><td>98.85</td><td>98.76</td><td class="best">98.98</td><td class="ours">98.80</td></tr><tr><th scope="row">Dynamic ↑</th><td>39.35</td><td>39.30</td><td>39.69</td><td class="best">45.94</td><td>34.56</td><td class="ours">45.70</td></tr><tr><th scope="row">Aesthetic ↑</th><td>57.84</td><td>57.91</td><td>57.50</td><td>57.73</td><td class="best">58.66</td><td class="ours">57.81</td></tr><tr><th scope="row">Imaging ↑</th><td>66.54</td><td>66.12</td><td>67.40</td><td>67.63</td><td>66.16</td><td class="ours best">67.86</td></tr><tr><th scope="row">Avg. rank ↓</th><td>4.83</td><td>3.67</td><td>4.17</td><td>3.33</td><td class="best">2.50</td><td class="ours best">2.50</td></tr></tbody></table></div>
+<article class="case" id="general-longlive-1">
+<div class="case-head"><h5>Older man in a warehouse</h5>
+<p class="look"><b>Look for</b> The man and the warehouse over 60 s. LongLive-RAG gives him a hard hat after about 40 s; the boxes of ToMe and MemRoPE turn into streaks.</p>
+<details><summary>Prompt</summary><p class="prompt">An older man standing in a dimly lit warehouse, camera gradually zooming out to show him surrounded by industrial equipment and boxes.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Older man in a warehouse" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/longlive1.mp4" poster="assets/general/longlive1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-longlive-2">
+<div class="case-head"><h5>Papercraft coral reef</h5>
+<p class="look"><b>Look for</b> The paper corals and fish. Deep Forcing and MemRoPE blur and bleach in the second half; DASA washes out.</p>
+<details><summary>Prompt</summary><p class="prompt">A beautifully detailed papercraft world of a vibrant coral reef, teeming with colorful fish and sea creatures swimming gracefully around the intricate structures. Soft lighting highlights the vivid hues and textures. Close-up view, medium shot.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Papercraft coral reef" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/longlive2.mp4" poster="assets/general/longlive2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-longlive-3">
+<div class="case-head"><h5>Santorini at blue hour</h5>
+<p class="look"><b>Look for</b> The white houses and blue domes. ToMe and MemRoPE melt the houses into white blur; DASA turns the domes dark green.</p>
+<details><summary>Prompt</summary><p class="prompt">Aerial view of Santorini during the blue hour, showcasing the stunning architecture of white Cycladic buildings with blue domes. The caldera views are breathtaking, and the lighting creates a beautiful, serene atmosphere with soft, warm hues. Camera slowly descends, capturing the intricate details of the buildings and the vast, tranquil sea below. Medium shot.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Santorini at blue hour" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/longlive3.mp4" poster="assets/general/longlive3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-longlive-4">
+<div class="case-head"><h5>Maple forest, oil painting</h5>
+<p class="look"><b>Look for</b> ReCollage keeps moving around the forest; the other policies stay at the same river bank, and DASA oversaturates.</p>
+<details><summary>Prompt</summary><p class="prompt">An oil painting of a natural forest environment with colorful maple trees and cinematic parallax animation. The scene features tall trees with vibrant red and orange leaves, sunlight filtering through the canopy, and a serene river flowing nearby. The background layers move at different speeds, creating a dynamic effect. Detailed textures and rich colors enhance the realism. Wide shot, immersive view.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Maple forest, oil painting" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/longlive4.mp4" poster="assets/general/longlive4.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-longlive-5">
+<div class="case-head"><h5>Boy with blocks in a gallery</h5>
+<p class="look"><b>Look for</b> The boy and the paintings. Deep Forcing blurs, ToMe and MemRoPE bleach the wall, and DASA changes the boy.</p>
+<details><summary>Prompt</summary><p class="prompt">A little man carrying blocks, walking through an art gallery with a curious expression. The gallery is filled with modern paintings and sculptures, and the blocks he carries are colorful and varied. He pauses in front of a large abstract painting, contemplating it thoughtfully. Natural lighting highlights his joyful demeanor. Medium shot, slightly overhead view.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Boy with blocks in a gallery" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/longlive5.mp4" poster="assets/general/longlive5.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article>
+<h4 id="general-cf">Causal Forcing (Wan2.1-1.3B)</h4>
+<div class="scores"><table><caption>DASA is the released training-free version.</caption><thead><tr><th></th><th scope="col">Deep Forcing</th><th scope="col">ToMe</th><th scope="col">MemRoPE</th><th scope="col">LongLive-RAG</th><th scope="col">DASA</th><th scope="col" class=ours>ReCollage</th></tr></thead><tbody><tr><th scope="row">Subject ↑</th><td class="best">95.20</td><td>94.72</td><td>94.94</td><td>94.84</td><td>94.35</td><td class="ours">94.93</td></tr><tr><th scope="row">Background ↑</th><td>95.48</td><td>95.34</td><td>95.40</td><td>95.34</td><td class="best">95.50</td><td class="ours">95.35</td></tr><tr><th scope="row">Motion ↑</th><td>96.26</td><td>96.31</td><td>96.53</td><td>96.54</td><td>96.24</td><td class="ours best">96.72</td></tr><tr><th scope="row">Dynamic ↑</th><td>84.84</td><td>80.99</td><td>89.53</td><td>89.14</td><td>39.27</td><td class="ours best">90.05</td></tr><tr><th scope="row">Aesthetic ↑</th><td>54.73</td><td>54.89</td><td>54.89</td><td>55.16</td><td>51.65</td><td class="ours best">55.52</td></tr><tr><th scope="row">Imaging ↑</th><td>67.07</td><td>67.08</td><td class="best">68.32</td><td>68.16</td><td>61.81</td><td class="ours">68.11</td></tr><tr><th scope="row">Avg. rank ↓</th><td>3.67</td><td>4.50</td><td>2.33</td><td>3.17</td><td>5.17</td><td class="ours best">2.17</td></tr></tbody></table></div>
+<article class="case" id="general-causal_forcing-1">
+<div class="case-head"><h5>Latte art</h5>
+<p class="look"><b>Look for</b> The cup and the latte art over 60 s. LongLive-RAG loses the cup, Deep Forcing and ToMe turn dark and cluttered, and DASA collapses into streaks.</p>
+<details><summary>Prompt</summary><p class="prompt">A barista preparing a cappuccino, steaming milk and pouring it into the espresso with a latte art heart design on top. The background shows coffee beans and brewing equipment. Warm and cozy café setting. Close-up shot of the milk being poured.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Latte art" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/causal_forcing1.mp4" poster="assets/general/causal_forcing1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-causal_forcing-2">
+<div class="case-head"><h5>Pirate ships in a coffee cup</h5>
+<p class="look"><b>Look for</b> Only ReCollage keeps the ships sailing inside the coffee cup; LongLive-RAG turns it into open sea after about 10 s.</p>
+<details><summary>Prompt</summary><p class="prompt">Photorealistic closeup video of two pirate ships battling each other as they sail inside a steaming cup of coffee. The ships have detailed wooden planks, flying pirate flags, and cannons firing tiny sparks. Sailors with pirate hats and hooks fight on deck, while the background shows steam rising and coffee waves gently moving. Medium shot, dynamic camera movement capturing the intense battle.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Pirate ships in a coffee cup" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/causal_forcing2.mp4" poster="assets/general/causal_forcing2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="general-causal_forcing-3">
+<div class="case-head"><h5>Space man in a red helmet</h5>
+<p class="look"><b>Look for</b> The red helmet. Deep Forcing turns it black and green, MemRoPE changes its design, ToMe streaks, and DASA collapses.</p>
+<details><summary>Prompt</summary><p class="prompt">A movie trailer featuring the adventures of a 30-year-old space man wearing a red wool knitted motorcycle helmet. He explores a vast salt desert under a blue sky, with vivid colors and cinematic style. Shot on 35mm film, the trailer captures him running across the desert, his helmet glinting in the sunlight. Dynamic camera movements and sweeping shots highlight his journey.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="General benchmark, Space man in a red helmet" data-fps="16"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 59.81, "t0": 0.0, "t1": 59.81}]'>
+<video src="assets/general/causal_forcing3.mp4" poster="assets/general/causal_forcing3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:59.8100" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article>
+</section>
+<section id="other" aria-labelledby="other-h">
+<h2 id="other-h">Other tasks</h2>
+<h3 class="sub" id="camera">Camera-controlled revisits</h3><p class="badge">KV-cache policy · training-free · LingBot-World v2 (14B)</p><p class="setting">From the same first frame, every method follows the same camera path: a turn away and back, a 17 s hold, then the same turn again. Revisit jumps to the moment the second turn reaches 81°.</p>
+<div class="scores"><table><caption>100 cases.</caption><thead><tr><th></th><th scope="col">Deep Forcing</th><th scope="col">ToMe</th><th scope="col">MemRoPE</th><th scope="col">LongLive-RAG</th><th scope="col" class=ours>ReCollage</th></tr></thead><tbody><tr><th scope="row">Follow (1 = exact)</th><td>1.06</td><td>1.07</td><td>1.04</td><td>1.08</td><td class="ours">1.10</td></tr><tr><th scope="row">DINO ↑</th><td>0.696</td><td>0.747</td><td>0.634</td><td>0.671</td><td class="ours best">0.843</td></tr><tr><th scope="row">PSNR ↑</th><td>10.51</td><td>10.70</td><td>9.90</td><td>10.17</td><td class="ours best">11.57</td></tr><tr><th scope="row">SSIM ↑</th><td>0.287</td><td>0.291</td><td>0.263</td><td>0.271</td><td class="ours best">0.313</td></tr><tr><th scope="row">LPIPS ↓</th><td>0.599</td><td>0.583</td><td>0.636</td><td>0.618</td><td class="ours best">0.524</td></tr><tr><th scope="row">VLM ↑</th><td>50.4</td><td>64.3</td><td>26.9</td><td>32.3</td><td class="ours best">86.3</td></tr><tr><th scope="row">New structure, % ↓</th><td>50.7</td><td>34.3</td><td>70.3</td><td>69.0</td><td class="ours best">19.0</td></tr></tbody></table></div>
+<article class="case" id="camera-1">
+<div class="case-head"><h5>Office</h5>
+<p class="look"><b>Look for</b> The black chair, the white desk and the monitor seen during the first turn.</p>
+<details><summary>Prompt</summary><p class="prompt">A camera moves through an office space, capturing a black office chair on wheels in front of a white desk, with a large monitor and a storage bin in the background, under soft, even lighting.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Camera revisit, Office" data-fps="16"
+ data-segments='[{"kind": "content", "label": "turn away and back", "speed": 1, "v0": 0.0, "v1": 6.5, "t0": 0.0, "t1": 6.5}, {"kind": "gone", "label": "hold", "speed": 4, "v0": 6.5, "v1": 10.75, "t0": 6.5, "t1": 23.5}, {"kind": "gen", "label": "turn again", "speed": 1, "v0": 10.75, "v1": 14.0625, "t0": 23.5, "t1": 26.8125}]' data-revisit="25.750">
+<video src="assets/camera/camera1.mp4" poster="assets/camera/camera1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:6.5000" title="turn away and back"></span><span class="seg k-gone" style="flex:17.0000" title="hold"></span><span class="seg k-gen" style="flex:3.3125" title="turn again"></span></div><span class="mark" style="left:96.037%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>turn away and back</span><span><i class="k-gone"></i>hold (shown ×4)</span><span><i class="k-gen"></i>turn again</span></div></figure>
+</article><article class="case" id="camera-2">
+<div class="case-head"><h5>Lounge</h5>
+<p class="look"><b>Look for</b> The armchairs and the plant seen during the first turn.</p>
+<details><summary>Prompt</summary><p class="prompt">A camera moves through a modern, well-lit lobby featuring four beige armchairs arranged around a central ottoman on a patterned carpet, with potted plants and a polished floor in the background.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Camera revisit, Lounge" data-fps="16"
+ data-segments='[{"kind": "content", "label": "turn away and back", "speed": 1, "v0": 0.0, "v1": 6.5, "t0": 0.0, "t1": 6.5}, {"kind": "gone", "label": "hold", "speed": 4, "v0": 6.5, "v1": 10.75, "t0": 6.5, "t1": 23.5}, {"kind": "gen", "label": "turn again", "speed": 1, "v0": 10.75, "v1": 14.0625, "t0": 23.5, "t1": 26.8125}]' data-revisit="25.750">
+<video src="assets/camera/camera2.mp4" poster="assets/camera/camera2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:6.5000" title="turn away and back"></span><span class="seg k-gone" style="flex:17.0000" title="hold"></span><span class="seg k-gen" style="flex:3.3125" title="turn again"></span></div><span class="mark" style="left:96.037%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>turn away and back</span><span><i class="k-gone"></i>hold (shown ×4)</span><span><i class="k-gen"></i>turn again</span></div></figure>
+</article><article class="case" id="camera-3">
+<div class="case-head"><h5>Garden pavilion</h5>
+<p class="look"><b>Look for</b> The red pavilion beside the stone steps. The other policies replace it with a lake and a distant pavilion.</p>
+<details><summary>Prompt</summary><p class="prompt">A camera moves through a serene park scene featuring a paved path leading to a traditional Chinese-style building across a bridge over a calm pond, under soft, diffused daylight.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Camera revisit, Garden pavilion" data-fps="16"
+ data-segments='[{"kind": "content", "label": "turn away and back", "speed": 1, "v0": 0.0, "v1": 6.5, "t0": 0.0, "t1": 6.5}, {"kind": "gone", "label": "hold", "speed": 4, "v0": 6.5, "v1": 10.75, "t0": 6.5, "t1": 23.5}, {"kind": "gen", "label": "turn again", "speed": 1, "v0": 10.75, "v1": 14.0625, "t0": 23.5, "t1": 26.8125}]' data-revisit="25.750">
+<video src="assets/camera/camera3.mp4" poster="assets/camera/camera3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:6.5000" title="turn away and back"></span><span class="seg k-gone" style="flex:17.0000" title="hold"></span><span class="seg k-gen" style="flex:3.3125" title="turn again"></span></div><span class="mark" style="left:96.037%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>turn away and back</span><span><i class="k-gone"></i>hold (shown ×4)</span><span><i class="k-gen"></i>turn again</span></div></figure>
+</article><article class="case" id="camera-4">
+<div class="case-head"><h5>Office with a door</h5>
+<p class="look"><b>Look for</b> The shelves with blue binders and the wooden door seen during the first turn.</p>
+<details><summary>Prompt</summary><p class="prompt">A camera moves through a modern office space featuring a pegboard wall, shelves holding boxes labeled &quot;dream,&quot; a desk with a computer, lamp, and phone, and a window letting in natural light.</p></details></div>
+<figure class="clip" tabindex="0" aria-label="Camera revisit, Office with a door" data-fps="16"
+ data-segments='[{"kind": "content", "label": "turn away and back", "speed": 1, "v0": 0.0, "v1": 6.5, "t0": 0.0, "t1": 6.5}, {"kind": "gone", "label": "hold", "speed": 4, "v0": 6.5, "v1": 10.75, "t0": 6.5, "t1": 23.5}, {"kind": "gen", "label": "turn again", "speed": 1, "v0": 10.75, "v1": 14.0625, "t0": 23.5, "t1": 26.8125}]' data-revisit="25.750">
+<video src="assets/camera/camera4.mp4" poster="assets/camera/camera4.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-content" style="flex:6.5000" title="turn away and back"></span><span class="seg k-gone" style="flex:17.0000" title="hold"></span><span class="seg k-gen" style="flex:3.3125" title="turn again"></span></div><span class="mark" style="left:96.037%"></span><span class="head"></span></div>
+<span class="time">0.0 s</span><span class="chip" style="visibility:hidden">playing &times;4</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="revisit" title="Jump to the moment the content should return">Revisit</button><button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div><div class="legend"><span><i class="k-content"></i>turn away and back</span><span><i class="k-gone"></i>hold (shown ×4)</span><span><i class="k-gen"></i>turn again</span></div></figure>
+</article>
+</section>
+<section id="ablation" aria-labelledby="ablation-h">
+<h2 id="ablation-h">Ablation</h2>
+<h3 class="sub" id="softhard">Soft versus hard selection in reconstruction</h3><p class="badge">1,620 slots · hand-and-camera-controlled encoder · 81-frame EgoDex clips</p><p class="setting">The same video diffusion model reconstructs the history from the soft-masked input used in training and from the argmax tokens used at deployment. Unkept positions are zero latents and decode to grey.</p>
+<div class="scores"><table><caption>100 clips.</caption><thead><tr><th></th><th scope="col">Soft (AᵀAV)</th><th scope="col">Hard (argmax)</th></tr></thead><tbody><tr><th scope="row">PSNR ↑</th><td class="best">25.94</td><td>25.74</td></tr><tr><th scope="row">SSIM ↑</th><td class="best">0.945</td><td>0.944</td></tr><tr><th scope="row">LPIPS ↓</th><td>0.136</td><td class="best">0.127</td></tr><tr><th scope="row">DINO ↑</th><td>0.946</td><td class="best">0.951</td></tr></tbody></table></div>
+<article class="case" id="softhard-1">
+<div class="case-head"><h5>Shelving a book</h5>
+<p class="look"><b>Look for</b> The printed covers and the barcode of the books.</p></div>
+<figure class="clip" tabindex="0" aria-label="Soft versus hard selection, Shelving a book" data-fps="30"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 2.7, "t0": 0.0, "t1": 2.7}]'>
+<video src="assets/softhard/softhard1.mp4" poster="assets/softhard/softhard1.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:2.7000" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="softhard-2">
+<div class="case-head"><h5>Mancala</h5>
+<p class="look"><b>Look for</b> The marbles in the pits of the board.</p></div>
+<figure class="clip" tabindex="0" aria-label="Soft versus hard selection, Mancala" data-fps="30"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 2.7, "t0": 0.0, "t1": 2.7}]'>
+<video src="assets/softhard/softhard2.mp4" poster="assets/softhard/softhard2.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:2.7000" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article><article class="case" id="softhard-3">
+<div class="case-head"><h5>Dumping blocks</h5>
+<p class="look"><b>Look for</b> The clip with the largest PSNR gap in favour of soft selection; the hard reconstruction is sharper.</p></div>
+<figure class="clip" tabindex="0" aria-label="Soft versus hard selection, Dumping blocks" data-fps="30"
+ data-segments='[{"kind": "gen", "label": "generated", "speed": 1, "v0": 0, "v1": 2.7, "t0": 0.0, "t1": 2.7}]'>
+<video src="assets/softhard/softhard3.mp4" poster="assets/softhard/softhard3.jpg" muted loop playsinline preload="none"></video>
+<div class="ctl">
+<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+<div class="bar"><div class="track"><span class="seg k-gen" style="flex:2.7000" title="generated"></span></div><span class="head"></span></div>
+<span class="time">0.0 s</span>
+<span class="rates" role="group" aria-label="Playback speed"><button type="button" data-rate="0.25">0.25&times;</button><button type="button" data-rate="0.5">0.5&times;</button><button type="button" data-rate="1" class="on">1&times;</button></span>
+<button type="button" class="zoom" aria-label="Enlarge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></figure>
+</article>
+</section>
+<section id="citation" aria-labelledby="citation-h">
+<h2 id="citation-h">Citation</h2>
+<p class="setting">If you find ReCollage useful, please cite our paper. The arXiv version is coming soon.</p>
+<!-- TODO: after the arXiv release, replace XXXX.XXXXX with the arXiv id, check the year, and remove "The arXiv version is coming soon." above. -->
+<pre class="bibtex">@article{ouyang2026recollage,
+  title   = {ReCollage: Self-Supervised Token Collages as Memory for Controllable Video Generation},
+  author  = {Ouyang, Wenqi and Zhou, Yifan and Wang, Yuxi and Lan, Yushi and Xiao, Zeqi and
+             Kang, Xiaoyang and Yang, Lei and Yang, Shuai and Pan, Xingang},
+  journal = {arXiv preprint arXiv:XXXX.XXXXX},
+  year    = {2026}
+}</pre>
+</section>
+</main>
+<div id="box" hidden role="dialog" aria-modal="true" aria-label="Enlarged video"><button type="button" class="close">Close</button>
+<video muted loop playsinline controls></video><p>Esc closes</p></div>
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clips = [...document.querySelectorAll('figure.clip')];
+  const box = document.getElementById('box'), bv = box.querySelector('video');
+  let origin = null;
+
+  function openBox(v) {
+    origin = v;
+    const t = v.currentTime, rate = v.playbackRate;
+    v.pause();
+    bv.src = v.currentSrc || v.getAttribute('src');
+    bv.addEventListener('loadedmetadata', () => { bv.currentTime = t; bv.playbackRate = rate; bv.play().catch(() => {}); }, {once: true});
+    box.hidden = false;
+    box.querySelector('.close').focus();
+  }
+  function closeBox() {
+    bv.pause();
+    box.hidden = true;
+    if (origin) { origin.currentTime = bv.currentTime; origin.closest('figure').focus(); }
+    bv.removeAttribute('src'); bv.load();
+  }
+  box.addEventListener('click', e => { if (e.target === box || e.target.closest('.close')) closeBox(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) closeBox(); });
+
+  clips.forEach(fig => {
+    const v = fig.querySelector('video');
+    const segs = JSON.parse(fig.dataset.segments);
+    const last = segs[segs.length - 1];
+    const T0 = segs[0].t0, span = last.t1 - T0;
+    const fps = +fig.dataset.fps;
+    const bar = fig.querySelector('.bar'), head = fig.querySelector('.head');
+    const time = fig.querySelector('.time'), chip = fig.querySelector('.chip');
+    const play = fig.querySelector('.play');
+    fig.userPaused = false;
+
+    const seg = vt => segs.find(s => vt < s.v1) || last;
+    const v2t = vt => { const s = seg(vt); const a = Math.min(Math.max((vt - s.v0) / (s.v1 - s.v0), 0), 1); return [s.t0 + a * (s.t1 - s.t0), s]; };
+    const t2v = t => { const s = segs.find(x => t <= x.t1) || last; const a = Math.min(Math.max((t - s.t0) / (s.t1 - s.t0), 0), 1); return s.v0 + a * (s.v1 - s.v0); };
+    const update = () => {
+      const [t, s] = v2t(v.currentTime);
+      head.style.left = ((t - T0) / span * 100) + '%';
+      time.textContent = t.toFixed(1) + ' s';
+      if (chip) { chip.style.visibility = s.speed > 1 ? 'visible' : 'hidden'; if (s.speed > 1) chip.textContent = 'playing ×' + s.speed; }
+    };
+    let raf = 0;
+    const tick = () => { update(); raf = requestAnimationFrame(tick); };
+    v.addEventListener('play', () => { play.classList.add('on'); play.setAttribute('aria-label', 'Pause'); cancelAnimationFrame(raf); tick(); });
+    v.addEventListener('pause', () => { play.classList.remove('on'); play.setAttribute('aria-label', 'Play'); cancelAnimationFrame(raf); update(); });
+    v.addEventListener('seeked', update);
+    play.addEventListener('click', () => { if (v.paused) { fig.userPaused = false; v.play().catch(() => {}); } else { fig.userPaused = true; v.pause(); } });
+    const seekTo = e => { const r = bar.getBoundingClientRect(); const t = T0 + Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * span; v.currentTime = t2v(t); update(); };
+    bar.addEventListener('pointerdown', e => { bar.setPointerCapture(e.pointerId); seekTo(e); });
+    bar.addEventListener('pointermove', e => { if (bar.hasPointerCapture(e.pointerId)) seekTo(e); });
+    fig.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
+      v.playbackRate = +b.dataset.rate;
+      fig.querySelectorAll('[data-rate]').forEach(x => x.classList.toggle('on', x === b));
+    }));
+    const rv = fig.querySelector('.revisit');
+    if (rv) rv.addEventListener('click', () => { v.currentTime = Math.max(0, t2v(+fig.dataset.revisit) - 0.4); fig.userPaused = false; v.play().catch(() => {}); });
+    fig.querySelector('.zoom').addEventListener('click', () => openBox(v));
+    v.addEventListener('click', () => openBox(v));
+    fig.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault(); fig.userPaused = true; v.pause();
+        const d = (e.key === 'ArrowRight' ? 1 : -1) / fps;
+        v.currentTime = Math.min(Math.max(v.currentTime + d, 0), (v.duration || 1e9) - 0.001); update();
+      } else if (e.key === ' ' && e.target === fig) { e.preventDefault(); play.click(); }
+    });
+  });
+
+  // play what is on screen, pause what is not; nothing loads before it comes near the viewport
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    const fig = e.target, v = fig.querySelector('video');
+    if (e.isIntersecting && e.intersectionRatio >= 0.35) {
+      if (v.preload !== 'auto') v.preload = 'auto';
+      if (!fig.userPaused && !reduce && box.hidden) v.play().catch(() => {});
+    } else if (!v.paused) v.pause();
+  }), {threshold: [0, 0.35]});
+  clips.forEach(f => io.observe(f));
+})();
+</script>
+</body>
+</html>
